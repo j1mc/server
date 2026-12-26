@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+
 from _systemd import Tmpfile, tmpfiles
 
 ROOT = Path(__file__).resolve().parents[2]
