@@ -42,6 +42,7 @@ func newNode(t *testing.T, ukis ...string) *node {
 		"BLUEFIN_MOTD_FILE":          filepath.Join(dir, "run", "motd"),
 		"BLUEFIN_SYSUPDATE_ETC_DIR":  filepath.Join(dir, "etc-none"),
 		"BLUEFIN_SYSUPDATE_LIB_DIRS": filepath.Join(dir, "lib-none"),
+		"BLUEFIN_CHANNEL_FILE":       filepath.Join(dir, "channel-none"),
 	}}
 }
 
@@ -253,5 +254,31 @@ func TestOrphanHintNamesEveryBlockedFeature(t *testing.T) {
 	want := "  move /etc/sysupdate.d/homebrew.feature.d, /etc/sysupdate.d/retired.feature.d aside, then run: systemctl start systemd-sysupdate.service"
 	if got := n.issue(t); !strings.Contains(got, want) {
 		t.Errorf("issue %q lacks %q", got, want)
+	}
+}
+
+func TestChannelBanner(t *testing.T) {
+	n := newNode(t)
+	chFile := filepath.Join(n.dir, "channel")
+	n.env["BLUEFIN_CHANNEL_FILE"] = chFile
+
+	if err := os.WriteFile(chFile, []byte("testing\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	n.run(t, sysupdateRun{})
+	if got := n.issue(t); !strings.Contains(got, "Bluefin Server 1.0 (testing), automatic updates on\n") {
+		t.Errorf("issue %q lacks testing label", got)
+	}
+
+	if err := os.WriteFile(chFile, []byte("nightly\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	n.run(t, sysupdateRun{})
+	got := n.issue(t)
+	if !strings.Contains(got, "Bluefin Server 1.0, automatic updates on\n") {
+		t.Errorf("issue %q should omit testing label when invalid", got)
+	}
+	if !strings.Contains(got, "Updates misconfigured: invalid update channel \"nightly\"") {
+		t.Errorf("issue %q lacks misconfigured channel warning", got)
 	}
 }
