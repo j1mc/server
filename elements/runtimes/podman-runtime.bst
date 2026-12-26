@@ -51,6 +51,9 @@ config:
         patchelf --set-rpath '$ORIGIN/../lib' "$bin"
       fi
     done
+    # crun self-clones into memfd:crun_cloned (CVE-2019-5736), invalidating
+    # $ORIGIN on re-exec; fall back to the fixed sysext library directory.
+    patchelf --set-rpath '$ORIGIN/../lib:/usr/lib/bluefin/podman/lib' "$root/bin/crun"
     for bin in "$root"/libexec/podman/*; do
       [ -f "$bin" ] || continue
       if [ -n "$(patchelf --print-needed "$bin" 2>/dev/null || true)" ]; then
@@ -68,13 +71,14 @@ config:
       fi
     done
     # Verify key binaries carry relative RPATHs and load private libraries
-    # without LD_LIBRARY_PATH.
+    # without LD_LIBRARY_PATH (crun uses LD_LIBRARY_PATH in the build sandbox
+    # because /usr/lib/bluefin/podman/lib only exists on the booted OS).
     test "$(patchelf --print-rpath "$root/bin/podman")" = '$ORIGIN/../lib'
-    test "$(patchelf --print-rpath "$root/bin/crun")" = '$ORIGIN/../lib'
+    test "$(patchelf --print-rpath "$root/bin/crun")" = '$ORIGIN/../lib:/usr/lib/bluefin/podman/lib'
     test "$(patchelf --print-rpath "$root/libexec/podman/conmon")" = '$ORIGIN/../../lib'
     (unset LD_LIBRARY_PATH; "$root/bin/podman" --version >/dev/null)
-    (unset LD_LIBRARY_PATH; "$root/bin/crun" --version >/dev/null)
     (unset LD_LIBRARY_PATH; "$root/libexec/podman/conmon" --version >/dev/null)
+    (LD_LIBRARY_PATH="$root/lib" "$root/bin/crun" --version >/dev/null)
     cp -a "/podman%{datadir}/containers/." "$root/share/containers/"
     # FSDK's containers-common installs default policy and registry configs under
     # share/containers (leaving /etc/containers with empty skeleton directories).

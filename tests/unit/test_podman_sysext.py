@@ -304,11 +304,22 @@ def test_podman_runtime_sets_relative_rpath_for_all_dynamic_binaries_and_libs(tm
         '[ "${1:-}" = "--version" ] || exit 8\n'
         "echo stub 1.0\n"
     )
-    dynamic_bins = ("podman", "crun", "pasta", "passt", "fuse-overlayfs", "nft", "conmon")
+    dynamic_bins = ("podman", "pasta", "passt", "fuse-overlayfs", "nft", "conmon")
     for name in dynamic_bins:
         p = bindir / name
         p.write_text(version_stub, encoding="utf-8")
         p.chmod(0o755)
+    # crun re-execs from memfd:crun_cloned so the build-time smoke test passes
+    # LD_LIBRARY_PATH pointing at the staged private lib dir.
+    crun_bin = bindir / "crun"
+    crun_bin.write_text(
+        "#!/bin/sh\n"
+        '[ -n "${LD_LIBRARY_PATH:-}" ] || exit 10\n'
+        '[ "${1:-}" = "--version" ] || exit 8\n'
+        "echo crun stub 1.0\n",
+        encoding="utf-8",
+    )
+    crun_bin.chmod(0o755)
     # Static binary (catatonit) has no DT_NEEDED and must be skipped without failing set -eu.
     catatonit = bindir / "catatonit"
     catatonit.write_text("#!/bin/sh\n# STATIC\n", encoding="utf-8")
@@ -419,8 +430,9 @@ esac
         rel = str(Path(target).relative_to(root))
         patched[rel] = rpath
 
-    for name in ("podman", "crun", "pasta", "passt", "fuse-overlayfs", "nft"):
+    for name in ("podman", "pasta", "passt", "fuse-overlayfs", "nft"):
         assert patched[f"bin/{name}"] == "$ORIGIN/../lib"
+    assert patched["bin/crun"] == "$ORIGIN/../lib:/usr/lib/bluefin/podman/lib"
     assert "bin/catatonit" not in patched
 
     for name in ("conmon", "netavark", "aardvark-dns", "quadlet"):
